@@ -431,9 +431,19 @@ test('how long a state lasted reads in words, then as when it began past a day; 
     ' · 3 hours',
     expect.stringMatching(/^ · [A-Z][a-z]{2} \d+ \d+:\d\d$/),
   ])
-  // The session's own name has a pointer; its rewritten file names no title.
-  expect((await ui.findAll({ type: 'Button' })).map(row => row.text)).toEqual(['Time', 'Projects', '📱 Off', '▼', '🔊 Off', '▼', '› project', '90', '180', '2880'])
+  // The session's own row alone is filled; its rewritten file names no title.
+  const filled = (await ui.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor !== undefined)
+  expect(filled.map(box => box.props.backgroundColor)).toEqual(['selectionBg'])
+  expect(filled[0]?.text).toContain('project')
+  for (const other of ['90', '180', '2880']) expect(filled[0]?.text).not.toContain(other)
+  expect((await ui.findAll({ type: 'Button' })).map(row => row.text)).toEqual(['Time', 'Projects', '📱 Off', '▼', '🔊 Off', '▼', 'project', '90', '180', '2880'])
   await ui.unmount()
+
+  // Elsewhere it has a pointer, and no fill.
+  const phone = await $.ui.mount({ ...PANE, surface: 'mobile' })
+  expect((await phone.findAll({ type: 'Button' })).map(row => row.text)).toContain('› project')
+  expect((await phone.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor !== undefined)).toEqual([])
+  await phone.unmount()
 })
 
 test("a session's file is read again only once its time or size changes, or its last read was torn", async ($, on) => {

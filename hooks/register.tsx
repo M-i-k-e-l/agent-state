@@ -1799,7 +1799,9 @@ export const register: Register = on => {
     const headings = ordered([...groups.keys()], await readOrder($))
     // Each session is its name as a title, a button, then its state and how long
     // it lasted as a subtitle under it, the state in its color, in either view. The
-    // session the pane is in has a pointer before its name. Listed by time, no card
+    // session the pane is in is filled, as a selected row is, where the pane is the
+    // desktop app's; elsewhere it has a pointer before its name. The app rounds only a
+    // Box with a border (read from its code), so it has one that does not show. Listed by time, no card
     // names its project, so a line between the two does. Inside a button the
     // app draws one line of plain text, whatever the Text in it asks for (observed).
     // In Recent the state line ends with the row's buttons together at its right: one
@@ -1821,10 +1823,15 @@ export const register: Register = on => {
       // The page draws an https link alone, so the session's link goes to
       // the system, which hands it back to the app.
       const show = (): void => void $.process.run(['open', link], { timeoutMs: 5000 }).catch(() => undefined)
+      const isOwn = row.id === own
+      const fill =
+        isOwn && e.surface === 'desktop'
+          ? ({ backgroundColor: 'selectionBg', borderStyle: 'round', borderColor: '#00000000', paddingX: 'sm', paddingY: 'xs' } as const)
+          : {}
       return (
-        <Box flexDirection="column">
+        <Box flexDirection="column" {...fill}>
           <Button key={row.id} plain onPress={show}>
-            {row.id === own ? `› ${nameOf(row)}` : nameOf(row)}
+            {isOwn && e.surface !== 'desktop' ? `› ${nameOf(row)}` : nameOf(row)}
           </Button>
           {isByTime && (
             <Text dimColor size="footnote">

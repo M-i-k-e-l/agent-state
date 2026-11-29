@@ -195,6 +195,7 @@ the app starts has neither (observed, every session running at the time). Either
 | A run is the file's `ranAt`, not `since` | a restart or a reload writes idle with a new `since`, which would undo a move though nothing ran |
 | A file's `updated` does not stand for activity while the app's list is known | it moves when the app restarts the process (observed) |
 | Permission and input are `error`, other states `success` until idle with no background commands, such an idle `warning` if it counts as Recent and dim if not, in both views | a state's color should not change with the view, so both use the Time view's Recent rule |
+| The session the pane is in is filled with the theme's `selectionBg`, under a rounded border that does not show; on a surface other than the desktop app it has `›` before its name | a `›` before the name was easy to miss; a filled row is how a list marks its selection, and the key follows light and dark. The app knows that key and rounds only a Box with a border (read from its code), not checked elsewhere; a Button's text takes no style |
 | The button under the prompt draws beside `next(e)` | a hook that skips `next` hides every mod after it on that row, so the mods' order would decide what shows |
 | A session's project is the app's folder for it while the app's list is known | the app starts a session in a spare folder (`~/.claude/spares/spare-…`) and then moves it, so the folder its file kept from the start is the spare (observed) |
 

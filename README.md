@@ -51,7 +51,7 @@ The **Sessions** button counts the app's sessions in each state, what waits on y
 Clicking it opens or closes the pane, for every session of the app.
 
 The pane lists the sessions under their projects, each with its name, its state and how long it has been in that state.
-The session you are in has a `›` before its name. Clicking a name opens that session. The ↑ and ↓ next to a project move
+The session you are in has a tinted background (a `›` before its name in other apps). Clicking a name opens that session. The ↑ and ↓ next to a project move
 it up and down, for every session too.
 
 **Time** and **Projects** at the top of the pane pick the view, for every session. **Time**, the default, shows three boxes, each ordered
