@@ -1778,10 +1778,11 @@ test('Current session: the session last opened plays like any other, is silent w
   await ui.unmount()
 })
 
-test('Sound on idle, off until pressed, plays as a session leaves work for plain idle: once for a turn that also asks, and not for a turn interrupted', async ($, on) => {
+test('Sound on idle, off until pressed, plays once a session has left work for plain idle for three seconds: once for a turn that also asks, and not for a turn interrupted or one the next turn follows at once', async ($, on) => {
   const UP = { asset: 'sounds/545373__stwime__up3.mp3' }
   const files = new Map([['store:sound', JSON.stringify('545373__stwime__up3.mp3')]])
   const played = soundEngine(on, files, { HOME: '/Users/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_1' })
+  const clock = mock.clock(on)
   const answer = (turnId: string) =>
     $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId, reason: 'answer' })
   await $.session.start({ cwd: '/x', surface: null, isInteractive: false })
@@ -1793,30 +1794,53 @@ test('Sound on idle, off until pressed, plays as a session leaves work for plain
   expect(await idle()).toMatchObject({ label: 'Sound on idle: Off', variant: 'secondary' })
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await answer('t1')
+  await clock.advance(10_000)
   expect(played).toEqual([])
 
-  // On: a plain answer plays, and the session's start, already idle, does not.
+  // On: a plain answer plays after three seconds at rest, and the session's start, already idle, does not.
   await ui.press({ key: 'sound:idle' })
   expect(await idle()).toMatchObject({ label: 'Sound on idle: On', variant: 'primary' })
   expect(files.get('store:soundIdle')).toBe('true')
+  await clock.advance(10_000)
   expect(played).toEqual([])
   await $.turn.start({ text: 'hi', turnId: 't2' })
   await answer('t2')
+  await clock.advance(2000)
+  expect(played).toEqual([])
+  await clock.advance(1000)
   expect(played).toEqual([UP])
+  await clock.advance(10_000)
+  expect(played).toEqual([UP])
+
+  // A turn the next one follows within the three seconds, as a subagent's result starts it, plays nothing; the
+  // one that then rests plays once.
+  await $.turn.start({ text: 'hi', turnId: 't2a' })
+  await answer('t2a')
+  await clock.advance(1300)
+  await $.turn.start({ text: 'hi', turnId: 't2b' })
+  await clock.advance(5000)
+  expect(played).toEqual([UP])
+  await answer('t2b')
+  await clock.advance(3000)
+  expect(played).toEqual([UP, UP])
 
   // A turn the person interrupted plays nothing; one an API error ended plays.
   await $.turn.start({ text: 'hi', turnId: 't3' })
   await $.turn.complete({ answer: '', durationMs: 5, isAborted: true, turnId: 't3', reason: 'aborted' })
-  expect(played).toEqual([UP])
+  await clock.advance(10_000)
+  expect(played).toEqual([UP, UP])
   await $.turn.start({ text: 'hi', turnId: 't3e' })
   await $.turn.complete({ answer: '', durationMs: 5, isAborted: false, turnId: 't3e', reason: 'error' })
-  expect(played).toEqual([UP, UP])
+  await clock.advance(3000)
+  expect(played).toEqual([UP, UP, UP])
 
-  // An answer that also asks the person something plays once, not twice.
+  // An answer that also asks the person something plays once, at once, and not again.
   files.set(RECORD, ASKED)
   await $.turn.start({ text: 'hi', turnId: 't4' })
   await answer('t4')
-  expect(played).toEqual([UP, UP, UP])
+  expect(played).toEqual([UP, UP, UP, UP])
+  await clock.advance(10_000)
+  expect(played).toEqual([UP, UP, UP, UP])
   files.delete(RECORD)
 
   // Off again: nothing on a plain answer.
@@ -1824,7 +1848,8 @@ test('Sound on idle, off until pressed, plays as a session leaves work for plain
   expect(files.get('store:soundIdle')).toBe('false')
   await $.turn.start({ text: 'hi', turnId: 't5' })
   await answer('t5')
-  expect(played).toEqual([UP, UP, UP])
+  await clock.advance(10_000)
+  expect(played).toEqual([UP, UP, UP, UP])
   await ui.unmount()
 })
 
@@ -1838,9 +1863,11 @@ for (const [who, marks, rings] of [
       ['store:soundIdle', 'true'],
     ])
     const played = soundEngine(on, files, { HOME: '/Users/me', ...marks })
+    const clock = mock.clock(on)
     await $.session.start({ cwd: '/x', surface: null, isInteractive: false })
     await $.turn.start({ text: 'hi', turnId: 't1' })
     await $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 't1', reason: 'answer' })
+    await clock.advance(3000)
     expect(played).toHaveLength(rings)
   })
 }

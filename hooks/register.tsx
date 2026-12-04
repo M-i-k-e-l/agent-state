@@ -251,8 +251,8 @@ const emit = ($: EngineInterface, line: string, state: string | undefined, isSto
   if (isAsking) heard.add(state)
   // Leaving work for plain idle, with nothing in the background, plays it too where Sound on idle is on.
   const isRest = !isStopped && was !== undefined && isActive(was.state, was.note) && state === IDLE && note === ''
-  const resting = isRest ? notifyIdle($) : undefined
-  if (isOff) return Promise.all([filing, notifying, resting, pushing])
+  if (isRest) notifyIdle($)
+  if (isOff) return Promise.all([filing, notifying, pushing])
   const at = Date.now() - loaded
   const shows = `${state}${note}`
   queue = queue.then(async () => {
@@ -269,7 +269,7 @@ const emit = ($: EngineInterface, line: string, state: string | undefined, isSto
     shown = ran?.exitCode === 0 ? shows : undefined
     if (ran?.exitCode === 2) isOff = true
   })
-  return Promise.all([filing, queue, notifying, resting, pushing])
+  return Promise.all([filing, queue, notifying, pushing])
 }
 
 // The states that wait on the person whose sound played since the session last
@@ -1350,12 +1350,29 @@ const notify = async ($: EngineInterface): Promise<void> => {
 // idle or as 🙋. A turn that asked with subagents behind it has rung by the time they end and it goes idle.
 let hasRung = false
 
-// Plays the sound as this session leaves work for plain idle, where Sound on idle is on. Not a run one of the
-// person's sessions started, as a test that runs `claude -p`: it is that session's work, not a session of theirs.
-const notifyIdle = async ($: EngineInterface): Promise<void> => {
-  if (isChildRun || !(await readSoundIdle($)) || hasRung) return
-  hasRung = true
-  await notify($)
+// How long a session stays plain idle before Sound on idle plays. A session with subagents or commands behind it
+// ends a turn idle and starts the next within a second or two, as their results come in (observed: 1.3 seconds):
+// that is a pause in its work, not its end.
+const IDLE_RING_MS = 3000
+let idles = 0
+
+// Plays the sound once this session has left work for plain idle and stayed there, where Sound on idle is on,
+// without the event that called it waiting. Not a run one of the person's sessions started, as a test that runs
+// `claude -p`: it is that session's work, not a session of theirs.
+const notifyIdle = ($: EngineInterface): void => {
+  idles += 1
+  const idle = idles
+  void (async () => {
+    if (isChildRun || !(await readSoundIdle($))) return
+    const isSlept = await $.clock.sleep(IDLE_RING_MS).then(
+      () => true,
+      () => false,
+    )
+    const isStill = idle === idles && asked?.state === IDLE && asked.note === ''
+    if (!isSlept || !isStill || hasRung) return
+    hasRung = true
+    await notify($)
+  })()
 }
 
 // The texts of the app's records of this session, read past the pane's cache of

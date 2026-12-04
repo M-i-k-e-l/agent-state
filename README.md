@@ -79,7 +79,8 @@ it opens its menu: **Sound** picks which one, and plays it once; **Current sessi
 opened in the app does: **Always play**, the default; **Silent while I'm at the Mac**, no sound from it while the Mac
 was used in the last minute; or **Always silent**, none from it even when you are away. The app does not say whether
 you are still looking at that session, so it counts as current while you are in another app too. **Sound on idle**,
-off by default, also plays it when a session finishes its work and turns plain 💤 idle; a turn you interrupted plays
+off by default, also plays it when a session finishes its work and stays plain 💤 idle for three seconds, so a pause between two
+rounds of work plays nothing; a turn you interrupted plays
 nothing, and neither does a run that a session starts itself, such as `claude -p`. Only one of the 🔊
 and 📱 menus is open at a time. The sounds are CC0, from [Freesound](https://freesound.org); `hooks/register.tsx` credits each one.
 
