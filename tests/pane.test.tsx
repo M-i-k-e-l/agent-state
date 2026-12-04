@@ -1778,6 +1778,73 @@ test('Current session: the session last opened plays like any other, is silent w
   await ui.unmount()
 })
 
+test('Sound on idle, off until pressed, plays as a session leaves work for plain idle: once for a turn that also asks, and not for a turn interrupted', async ($, on) => {
+  const UP = { asset: 'sounds/545373__stwime__up3.mp3' }
+  const files = new Map([['store:sound', JSON.stringify('545373__stwime__up3.mp3')]])
+  const played = soundEngine(on, files, { HOME: '/Users/me', CLAUDE_CODE_HOST_SESSION_ID: 'local_1' })
+  const answer = (turnId: string) =>
+    $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId, reason: 'answer' })
+  await $.session.start({ cwd: '/x', surface: null, isInteractive: false })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'sound:menu' })
+  const idle = async () => (await ui.find({ type: 'Button', key: 'sound:idle' }))?.props
+
+  // Off, the default: a plain answer plays nothing.
+  expect(await idle()).toMatchObject({ label: 'Sound on idle: Off', variant: 'secondary' })
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await answer('t1')
+  expect(played).toEqual([])
+
+  // On: a plain answer plays, and the session's start, already idle, does not.
+  await ui.press({ key: 'sound:idle' })
+  expect(await idle()).toMatchObject({ label: 'Sound on idle: On', variant: 'primary' })
+  expect(files.get('store:soundIdle')).toBe('true')
+  expect(played).toEqual([])
+  await $.turn.start({ text: 'hi', turnId: 't2' })
+  await answer('t2')
+  expect(played).toEqual([UP])
+
+  // A turn the person interrupted plays nothing; one an API error ended plays.
+  await $.turn.start({ text: 'hi', turnId: 't3' })
+  await $.turn.complete({ answer: '', durationMs: 5, isAborted: true, turnId: 't3', reason: 'aborted' })
+  expect(played).toEqual([UP])
+  await $.turn.start({ text: 'hi', turnId: 't3e' })
+  await $.turn.complete({ answer: '', durationMs: 5, isAborted: false, turnId: 't3e', reason: 'error' })
+  expect(played).toEqual([UP, UP])
+
+  // An answer that also asks the person something plays once, not twice.
+  files.set(RECORD, ASKED)
+  await $.turn.start({ text: 'hi', turnId: 't4' })
+  await answer('t4')
+  expect(played).toEqual([UP, UP, UP])
+  files.delete(RECORD)
+
+  // Off again: nothing on a plain answer.
+  await ui.press({ key: 'sound:idle' })
+  expect(files.get('store:soundIdle')).toBe('false')
+  await $.turn.start({ text: 'hi', turnId: 't5' })
+  await answer('t5')
+  expect(played).toEqual([UP, UP, UP])
+  await ui.unmount()
+})
+
+for (const [who, marks, rings] of [
+  ['a run one of the sessions started plays nothing as it ends', { CLAUDECODE: '1' }, 0],
+  ['a session in a terminal plays as it ends', {}, 1],
+] as const) {
+  test(`with Sound on idle on, ${who}`, async ($, on) => {
+    const files = new Map([
+      ['store:sound', JSON.stringify('545373__stwime__up3.mp3')],
+      ['store:soundIdle', 'true'],
+    ])
+    const played = soundEngine(on, files, { HOME: '/Users/me', ...marks })
+    await $.session.start({ cwd: '/x', surface: null, isInteractive: false })
+    await $.turn.start({ text: 'hi', turnId: 't1' })
+    await $.turn.complete({ answer: 'done', durationMs: 5, isAborted: false, turnId: 't1', reason: 'answer' })
+    expect(played).toHaveLength(rings)
+  })
+}
+
 test('with the sound off, nothing plays', async ($, on) => {
   const files = new Map([
     ['store:sound', JSON.stringify('off')],

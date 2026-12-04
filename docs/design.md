@@ -318,6 +318,15 @@ push and Dismiss).
   the pointer was used in the last 60 seconds, its own time and not 📱's Away after; `silent` holds the sound
   whatever the Mac says. A record or a time that can't be read plays the sound. A pick in the menu plays whatever
   this says. The push does not follow it: Only when I'm away is the push's own.
+- **Sound on idle** (`soundIdle`: `true`, or anything else for off, the default) also plays the sound as a session
+  leaves work for plain 💤 idle, with nothing in the background: the push's rule for leaving work, less a turn the
+  person interrupted. A turn an API error or a refusal ended rings, and so does a `/compact` the person ran, which
+  counts as work. One sound for a turn's end: a turn that rests idle and also asks rings once, and one that asked
+  with subagents behind it does not ring again as they end. A run one of the person's sessions started, as a test
+  that runs `claude -p`, rings nothing; a session in a terminal rings. Current session holds it like any other
+  sound. Not tried: a session going from 🧵 background to idle, in the test kit or by hand, and any of it in the app.
+- **The log** says `sound played` once a clip has ended, a pick's too, `sound held` for one Current session held,
+  and `sound not played` with the cause when the engine refused the clip.
 
 ## Phone push: might add later
 

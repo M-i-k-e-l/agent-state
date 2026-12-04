@@ -78,7 +78,9 @@ until you turn it on. Every session then plays it when it turns 🔐 permission,
 it opens its menu: **Sound** picks which one, and plays it once; **Current session** says what the session you last
 opened in the app does: **Always play**, the default; **Silent while I'm at the Mac**, no sound from it while the Mac
 was used in the last minute; or **Always silent**, none from it even when you are away. The app does not say whether
-you are still looking at that session, so it counts as current while you are in another app too. Only one of the 🔊
+you are still looking at that session, so it counts as current while you are in another app too. **Sound on idle**,
+off by default, also plays it when a session finishes its work and turns plain 💤 idle; a turn you interrupted plays
+nothing, and neither does a run that a session starts itself, such as `claude -p`. Only one of the 🔊
 and 📱 menus is open at a time. The sounds are CC0, from [Freesound](https://freesound.org); `hooks/register.tsx` credits each one.
 
 **📱**, before it, sends a push to your phone when a session stops working and waits, for every session; it is off

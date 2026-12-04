@@ -109,6 +109,8 @@ let isOff = false
 // Whether no person is at the prompt, as session.start said; a reload raises
 // session.start again.
 let isHeadless = false
+// Whether a tool, a hook or an MCP server of another session started this one, set at session.start.
+let isChildRun = false
 // Whether the main agent's turn is running: what a finished tool or compaction
 // goes back to. A tool's end that arrives after an interrupt must not write working.
 let isTurnLive = false
@@ -228,8 +230,8 @@ const toFile = ($: EngineInterface, line: string, state: string, note: string, i
 
 // Writes the state to the tab and to the session's file; an event with no state
 // leaves both alone, and so does one whose state the tab already shows. A repeated
-// idle keeps its first stamp.
-const emit = ($: EngineInterface, line: string, state: string | undefined): Promise<unknown> => {
+// idle keeps its first stamp. `isStopped` is a turn the person interrupted, which rings nothing as it rests.
+const emit = ($: EngineInterface, line: string, state: string | undefined, isStopped = false): Promise<unknown> => {
   if (state === undefined) return Promise.resolve()
   const note = state === IDLE ? jobsNote() : ''
   const was = asked
@@ -247,7 +249,10 @@ const emit = ($: EngineInterface, line: string, state: string | undefined): Prom
   if (!isAsking) heard.clear()
   const notifying = isAsking && !heard.has(state) ? notify($) : undefined
   if (isAsking) heard.add(state)
-  if (isOff) return Promise.all([filing, notifying, pushing])
+  // Leaving work for plain idle, with nothing in the background, plays it too where Sound on idle is on.
+  const isRest = !isStopped && was !== undefined && isActive(was.state, was.note) && state === IDLE && note === ''
+  const resting = isRest ? notifyIdle($) : undefined
+  if (isOff) return Promise.all([filing, notifying, resting, pushing])
   const at = Date.now() - loaded
   const shows = `${state}${note}`
   queue = queue.then(async () => {
@@ -264,7 +269,7 @@ const emit = ($: EngineInterface, line: string, state: string | undefined): Prom
     shown = ran?.exitCode === 0 ? shows : undefined
     if (ran?.exitCode === 2) isOff = true
   })
-  return Promise.all([filing, queue, notifying, pushing])
+  return Promise.all([filing, queue, notifying, resting, pushing])
 }
 
 // The states that wait on the person whose sound played since the session last
@@ -869,10 +874,22 @@ const chooseSoundCurrent = async ($: EngineInterface, value: string): Promise<vo
   $.ui.invalidate('ui.render')
 }
 
+// Sound on idle: whether a session that leaves work for plain 💤 idle plays the sound too. Off, the default.
+const SOUND_IDLE = 'soundIdle'
+const readSoundIdle = async ($: EngineInterface): Promise<boolean> =>
+  (await $.store.get(SOUND_IDLE).catch(() => undefined)) === true
+const pressSoundIdle = async ($: EngineInterface): Promise<void> => {
+  await $.store.set(SOUND_IDLE, !(await readSoundIdle($))).catch(() => undefined)
+  $.ui.invalidate('ui.render')
+}
+
 // Plays a sound without waiting for it: a play resolves only once the clip ends, and
 // the dialog or the turn that called for it must not wait on that.
 const play = ($: EngineInterface, sound: string): void => {
-  void $.audio.play({ asset: `sounds/${sound}` }).catch(() => undefined)
+  void $.audio.play({ asset: `sounds/${sound}` }).then(
+    () => logLine($, 'sound played'),
+    (thrown: unknown) => logLine($, `sound not played: ${String(thrown)}`),
+  )
 }
 
 // Keeps the pick, in force at once while 🔊 is on, and plays it once so the person hears what they picked.
@@ -1329,6 +1346,18 @@ const notify = async ($: EngineInterface): Promise<void> => {
   play($, sound)
 }
 
+// Whether the sound has played for the main turn's end: one sound for a turn that rests, whether it rang as 💤
+// idle or as 🙋. A turn that asked with subagents behind it has rung by the time they end and it goes idle.
+let hasRung = false
+
+// Plays the sound as this session leaves work for plain idle, where Sound on idle is on. Not a run one of the
+// person's sessions started, as a test that runs `claude -p`: it is that session's work, not a session of theirs.
+const notifyIdle = async ($: EngineInterface): Promise<void> => {
+  if (isChildRun || !(await readSoundIdle($)) || hasRung) return
+  hasRung = true
+  await notify($)
+}
+
 // The texts of the app's records of this session, read past the pane's cache of
 // records: the session's own check.
 const ownRecords = async ($: EngineInterface): Promise<string[]> => {
@@ -1439,6 +1468,8 @@ const watchQuestion = async ($: EngineInterface, turnId: string): Promise<void> 
   const isWaiting = (): boolean => watched === turnId && asked !== undefined && canAsk(asked.state)
   const check = async (): Promise<boolean> => {
     if (!isWaiting() || !(await ownRecordAsks($)) || !isWaiting()) return false
+    if (hasRung) return true
+    hasRung = true
     await notify($)
     return true
   }
@@ -1699,6 +1730,7 @@ export const register: Register = on => {
     const isChild =
       isOn(await $.env.get('CLAUDE_CODE_CHILD_SESSION').catch(() => undefined)) ||
       isOn(await $.env.get('CLAUDECODE').catch(() => undefined))
+    isChildRun = isChild
     const host = isChild ? undefined : await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)
     cwd = await $.session.cwd().catch(() => '')
     folder = home === undefined ? undefined : `${home}/${FOLDER}`
@@ -1881,6 +1913,7 @@ export const register: Register = on => {
     const sound = await readSound($)
     const soundPick = await readSoundPick($)
     const soundCurrent = await readSoundCurrent($)
+    const isSoundIdle = await readSoundIdle($)
     const held = await readMenu($)
     const open = held?.isOpen === true ? held : undefined
     const isSoundOpen = open === undefined && held?.isSoundOpen === true
@@ -1956,7 +1989,7 @@ export const register: Register = on => {
           <Box key="sound:box" flexDirection="column" gap={1} borderStyle="round" borderColor="subtle" paddingX={1}>
             <Text weight="medium">🔊 Sound</Text>
             <Text dimColor size="footnote">
-              Plays when a session turns 🔐, ❓ or 🙋. Applied at once, for every session.
+              Plays when a session turns 🔐, ❓ or 🙋, and 💤 with Sound on idle. Applied at once, for every session.
             </Text>
             {Select !== undefined ? (
               <Select
@@ -1984,6 +2017,14 @@ export const register: Register = on => {
             <Text dimColor size="footnote">
               {CURRENT_CHOICES.find(choice => choice.value === soundCurrent)?.says ?? ''}
             </Text>
+            <Box alignItems="flex-start">
+              <Button
+                key="sound:idle"
+                label={isSoundIdle ? 'Sound on idle: On' : 'Sound on idle: Off'}
+                variant={isSoundIdle ? 'primary' : 'secondary'}
+                onPress={() => void pressSoundIdle($)}
+              />
+            </Box>
           </Box>
         )}
         {open !== undefined && (
@@ -2195,6 +2236,7 @@ export const register: Register = on => {
     flows = 0
     listed = ''
     hasPushedAsk = false
+    hasRung = false
     turnAt = Date.now()
     await emit($, `turn.start turn=${e.turnId}`, active())
     return next(e)
@@ -2211,7 +2253,7 @@ export const register: Register = on => {
     // A subagent killed with its dialog up ends its turn without its tool returning.
     const state = isCurrent ? await resting($) : e.agentId !== undefined ? await settled($, e.agentId) : undefined
     const tasks = isCurrent ? ` jobs=[${listed}]` : ''
-    await emit($, `turn.complete agent=${who(e.agentId)} reason=${e.reason} turn=${e.turnId}${tasks}`, state)
+    await emit($, `turn.complete agent=${who(e.agentId)} reason=${e.reason} turn=${e.turnId}${tasks}`, state, e.reason === 'aborted')
     if (isCurrent && e.reason === 'answer') await watchQuestion($, e.turnId)
     // A turn that ends asking the person something with subagents still running has not left work, and its 🙋 is
     // pushed all the same: the question waits on the person whatever runs behind it. Not with a dialog up, which
